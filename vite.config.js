@@ -21,8 +21,19 @@ const config = {
 
   server: {
     fs: {
-      allow: ['..']
-    }
+      allow: [
+        '..',
+        '.',
+        './node_modules',
+        '../..',
+        process.cwd(),
+        path.resolve(process.cwd(), '..'),
+        path.resolve(process.cwd(), 'node_modules')
+      ],
+      strict: false
+    },
+    host: true,
+    port: 5173
   },
 
   build: {

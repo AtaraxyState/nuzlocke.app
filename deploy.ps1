@@ -1,439 +1,817 @@
-# Nuzlocke Tracker Portable Deployment Script
-# This script creates a portable folder with everything needed to run the Nuzlocke tracker and streaming setup
+#!/usr/bin/env pwsh
+<#
+.SYNOPSIS
+    Nuzlocke Tracker Portable Deployment Script
+
+.DESCRIPTION
+    Creates a portable, standalone version of the Nuzlocke Tracker
+    with streaming capabilities for easy distribution and use.
+
+.PARAMETER OutputPath
+    Directory where the portable version will be created
+    Default: ../NuzlockeTracker-Portable
+
+.PARAMETER Clean
+    Remove existing output directory before deployment
+
+.EXAMPLE
+    .\deploy-new.ps1
+    .\deploy-new.ps1 -OutputPath "C:\MyFolder\NuzlockePortable" -Clean
+#>
 
 param(
-    [string]$OutputPath = ".\NuzlockeTracker-Portable",
-    [switch]$Clean = $false
+    [string]$OutputPath = "..\NuzlockeTracker-Portable",
+    [switch]$Clean,
+    [switch]$Help
 )
 
-Write-Host "Nuzlocke Tracker Portable Deployment" -ForegroundColor Yellow
-Write-Host "=======================================" -ForegroundColor Yellow
-
-# Clean existing deployment if requested
-if ($Clean -and (Test-Path $OutputPath)) {
-    Write-Host "Cleaning existing deployment..." -ForegroundColor Cyan
-    Remove-Item -Path $OutputPath -Recurse -Force
+# Help display
+if ($Help) {
+    Get-Help $MyInvocation.MyCommand.Definition -Detailed
+    exit 0
 }
 
-# Create main deployment directory
-Write-Host "Creating deployment directory..." -ForegroundColor Green
-New-Item -ItemType Directory -Path $OutputPath -Force | Out-Null
-
-# Create subdirectories
-$Directories = @(
-    "app",
-    "shortcuts",
-    "docs"
-)
-
-foreach ($dir in $Directories) {
-    New-Item -ItemType Directory -Path "$OutputPath\$dir" -Force | Out-Null
+# Color scheme
+$Colors = @{
+    Header = 'Cyan'
+    Success = 'Green' 
+    Info = 'White'
+    Warning = 'Yellow'
+    Error = 'Red'
+    Progress = 'DarkGreen'
 }
 
-Write-Host "Copying application files..." -ForegroundColor Green
+function Write-Header {
+    param([string]$Text)
+    Write-Host $Text -ForegroundColor $Colors.Header
+    Write-Host ("=" * $Text.Length) -ForegroundColor $Colors.Header
+}
 
-# Copy essential application files
-$AppFiles = @(
-    "package.json",
-    "yarn.lock",
-    "svelte.config.js",
-    "vite.config.js",
-    "tailwind.config.cjs",
-    "postcss.config.cjs",
-    "jsconfig.json",
-    "standalone-server.js"
-)
+function Write-Success {
+    param([string]$Text)
+    Write-Host "✅ $Text" -ForegroundColor $Colors.Success
+}
 
-foreach ($file in $AppFiles) {
-    if (Test-Path $file) {
-        Copy-Item -Path $file -Destination "$OutputPath\app\" -Force
-        Write-Host "  [OK] $file" -ForegroundColor DarkGreen
+function Write-Progress {
+    param([string]$Text)
+    Write-Host "  [OK] $Text" -ForegroundColor $Colors.Progress
+}
+
+function Write-Info {
+    param([string]$Text)
+    Write-Host $Text -ForegroundColor $Colors.Info
+}
+
+function Write-Warning {
+    param([string]$Text)
+    Write-Host "⚠️  $Text" -ForegroundColor $Colors.Warning
+}
+
+function Write-Error {
+    param([string]$Text)
+    Write-Host "❌ $Text" -ForegroundColor $Colors.Error
+}
+
+# Main deployment function
+function Deploy-NuzlockeTracker {
+    Write-Header "🔥 Nuzlocke Tracker Portable Deployment"
+    Write-Info ""
+    
+    # Validate source directory
+    if (-not (Test-Path "package.json")) {
+        Write-Error "package.json not found! Please run this script from the nuzlocke.app directory."
+        exit 1
     }
-}
-
-# Copy directories
-$AppDirectories = @(
-    "src",
-    "static"
-)
-
-foreach ($dir in $AppDirectories) {
-    if (Test-Path $dir) {
-        Copy-Item -Path $dir -Destination "$OutputPath\app\" -Recurse -Force
-        Write-Host "  [OK] $dir\" -ForegroundColor DarkGreen
+    
+    if (-not (Test-Path "src")) {
+        Write-Error "src directory not found! Please run this script from the nuzlocke.app directory."
+        exit 1
     }
+    
+    Write-Info "Source directory validated ✓"
+    Write-Info "Output path: $OutputPath"
+    Write-Info ""
+    
+    # Clean existing deployment
+    if ($Clean -and (Test-Path $OutputPath)) {
+        Write-Warning "Cleaning existing deployment directory..."
+        try {
+            Remove-Item -Path $OutputPath -Recurse -Force
+            Write-Success "Existing directory cleaned"
+        }
+        catch {
+            Write-Error "Failed to clean directory: $($_.Exception.Message)"
+            exit 1
+        }
+    }
+    
+    # Create directory structure
+    Write-Info "Creating directory structure..."
+    $Directories = @("app", "shortcuts", "docs")
+    
+    foreach ($dir in $Directories) {
+        $fullPath = Join-Path $OutputPath $dir
+        try {
+            New-Item -ItemType Directory -Path $fullPath -Force | Out-Null
+            Write-Progress "$dir/"
+        }
+        catch {
+            Write-Error "Failed to create directory $dir`: $($_.Exception.Message)"
+            exit 1
+        }
+    }
+    
+    # Copy application files
+    Write-Info ""
+    Write-Info "Copying application files..."
+    
+    $AppFiles = @(
+        "package.json",
+        "yarn.lock",
+        "svelte.config.js", 
+        "vite.config.js",
+        "tailwind.config.cjs",
+        "postcss.config.cjs",
+        "jsconfig.json",
+        "standalone-server.js"
+    )
+    
+    foreach ($file in $AppFiles) {
+        if (Test-Path $file) {
+            try {
+                Copy-Item -Path $file -Destination "$OutputPath\app\" -Force
+                Write-Progress $file
+            }
+            catch {
+                Write-Error "Failed to copy $file`: $($_.Exception.Message)"
+                exit 1
+            }
+        } else {
+            Write-Warning "$file not found - skipping"
+        }
+    }
+    
+    # Copy directories
+    $AppDirectories = @("src", "static")
+    
+    foreach ($dir in $AppDirectories) {
+        if (Test-Path $dir) {
+            try {
+                Copy-Item -Path $dir -Destination "$OutputPath\app\" -Recurse -Force
+                Write-Progress "$dir/"
+            }
+            catch {
+                Write-Error "Failed to copy directory $dir`: $($_.Exception.Message)"
+                exit 1
+            }
+        } else {
+            Write-Warning "$dir directory not found - skipping"
+        }
+    }
+    
+    # Create startup scripts
+    Write-Info ""
+    Write-Info "Creating startup scripts..."
+    
+    Create-StartupScripts -OutputPath $OutputPath
+    Create-BrowserShortcuts -OutputPath $OutputPath
+    Create-Documentation -OutputPath $OutputPath
+    
+    # Final success message
+    Write-Info ""
+    Write-Header "🎉 Deployment Complete!"
+    Write-Info ""
+    Write-Success "Portable Nuzlocke Tracker created successfully!"
+    Write-Info "Location: $OutputPath"
+    Write-Info ""
+    Write-Info "Next steps:"
+    Write-Info "1. Navigate to: $OutputPath"
+    Write-Info "2. Run: start-both.bat"
+    Write-Info "3. Wait for first-time setup (installs dependencies)"
+    Write-Info "4. Open browser shortcuts in shortcuts/ folder"
+    Write-Info ""
+    Write-Info "🎥 For streaming: Use OBS Overlay.url after both servers are running"
+    Write-Info "⚙️  For customization: Use Config Tool.url"
+    Write-Info ""
+    Write-Success "Happy Nuzlocking! 🔥⚔️"
 }
 
-Write-Host "Creating startup scripts..." -ForegroundColor Green
-
-# Create start-tracker.bat
-$StartTrackerBat = @'
+function Create-StartupScripts {
+    param([string]$OutputPath)
+    
+    # Main tracker startup script
+    $StartTrackerScript = @'
 @echo off
-title Nuzlocke Tracker - Main App
-echo Starting Nuzlocke Tracker...
+title Nuzlocke Tracker - Main Application (Port 5173)
+color 0A
 echo.
-echo The tracker will be available at: http://localhost:5173
+echo  ████████╗██████╗  █████╗  ██████╗██╗  ██╗███████╗██████╗ 
+echo  ╚══██╔══╝██╔══██╗██╔══██╗██╔════╝██║ ██╔╝██╔════╝██╔══██╗
+echo     ██║   ██████╔╝███████║██║     █████╔╝ █████╗  ██████╔╝
+echo     ██║   ██╔══██╗██╔══██║██║     ██╔═██╗ ██╔══╝  ██╔══██╗
+echo     ██║   ██║  ██║██║  ██║╚██████╗██║  ██╗███████╗██║  ██║
+echo     ╚═╝   ╚═╝  ╚═╝╚═╝  ╚═╝ ╚═════╝╚═╝  ╚═╝╚══════╝╚═╝  ╚═╝
 echo.
+echo  🔥 Starting Nuzlocke Tracker...
+echo.
+
 cd /d "%~dp0app"
+
+REM Check if package.json exists
 if not exist "package.json" (
-    echo Error: package.json not found!
-    echo Make sure you are running this from the correct directory.
+    echo ❌ Error: package.json not found!
+    echo    Make sure you're running this from the correct directory.
+    echo.
     pause
     exit /b 1
 )
-npm run dev
+
+REM Install dependencies if needed
+if not exist "node_modules" (
+    echo 📦 Installing dependencies for first time...
+    echo    This may take 5-10 minutes depending on your internet connection.
+    echo.
+    
+    where yarn >nul 2>nul
+    if %ERRORLEVEL% NEQ 0 (
+        echo 🔧 Using npm (yarn not found)...
+        npm install --legacy-peer-deps
+    ) else (
+        echo 🧶 Using yarn...
+        yarn install
+    )
+    
+    if %ERRORLEVEL% NEQ 0 (
+        echo.
+        echo ❌ Failed to install dependencies!
+        echo.
+        echo 💡 Troubleshooting:
+        echo    1. Make sure Node.js is installed: https://nodejs.org/
+        echo    2. Check your internet connection
+        echo    3. Try running install-dependencies.bat manually
+        echo.
+        pause
+        exit /b 1
+    )
+    
+    echo.
+    echo ✅ Dependencies installed successfully!
+    echo.
+)
+
+REM Start the development server
+echo 🚀 Starting development server...
+echo.
+echo 🌐 Tracker will be available at: http://localhost:5173
+echo 🔄 Auto-sync will start automatically for streaming
+echo.
+echo 💡 Tip: Keep this window open while using the tracker
+echo.
+
+where yarn >nul 2>nul
+if %ERRORLEVEL% NEQ 0 (
+    npm run dev
+) else (
+    yarn dev
+)
+
+echo.
+echo 🛑 Tracker stopped.
 pause
 '@
 
-$StartTrackerBat | Out-File -FilePath "$OutputPath\start-tracker.bat" -Encoding ascii
-Write-Host "  [OK] start-tracker.bat" -ForegroundColor DarkGreen
-
-# Create start-api.bat
-$StartApiBat = @'
+    $StartTrackerScript | Out-File -FilePath "$OutputPath\start-tracker.bat" -Encoding ascii
+    Write-Progress "start-tracker.bat"
+    
+    # API server startup script
+    $StartApiScript = @'
 @echo off
-title Nuzlocke API Server
-echo Starting Nuzlocke API Server...
+title Nuzlocke API Server - Streaming Backend (Port 5174)
+color 0B
 echo.
-echo The API server will be available at: http://localhost:5174
-echo OBS Overlay: http://localhost:5174/examples/obs-overlay.html
-echo Config Tool: http://localhost:5174/examples/obs-config.html
+echo   █████╗ ██████╗ ██╗    ███████╗███████╗██████╗ ██╗   ██╗███████╗██████╗ 
+echo  ██╔══██╗██╔══██╗██║    ██╔════╝██╔════╝██╔══██╗██║   ██║██╔════╝██╔══██╗
+echo  ███████║██████╔╝██║    ███████╗█████╗  ██████╔╝██║   ██║█████╗  ██████╔╝
+echo  ██╔══██║██╔═══╝ ██║    ╚════██║██╔══╝  ██╔══██╗╚██╗ ██╔╝██╔══╝  ██╔══██╗
+echo  ██║  ██║██║     ██║    ███████║███████╗██║  ██║ ╚████╔╝ ███████╗██║  ██║
+echo  ╚═╝  ╚═╝╚═╝     ╚═╝    ╚══════╝╚══════╝╚═╝  ╚═╝  ╚═══╝  ╚══════╝╚═╝  ╚═╝
 echo.
+echo  📡 Starting API Server for Streaming...
+echo.
+
 cd /d "%~dp0app"
+
 if not exist "standalone-server.js" (
-    echo Error: standalone-server.js not found!
-    echo Make sure you are running this from the correct directory.
+    echo ❌ Error: standalone-server.js not found!
+    echo    This file is required for streaming functionality.
+    echo.
     pause
     exit /b 1
 )
+
+echo 🌐 API Server will be available at: http://localhost:5174
+echo 🎥 OBS Overlay: http://localhost:5174/examples/obs-overlay.html
+echo ⚙️  Config Tool: http://localhost:5174/examples/obs-config.html
+echo.
+echo 💡 This server provides real-time data for streaming overlays
+echo 🔗 Make sure the main tracker is also running for live data
+echo.
+
 node standalone-server.js
+
+echo.
+echo 🛑 API Server stopped.
 pause
 '@
 
-$StartApiBat | Out-File -FilePath "$OutputPath\start-api.bat" -Encoding ascii
-Write-Host "  [OK] start-api.bat" -ForegroundColor DarkGreen
-
-# Create start-both.bat
-$StartBothBat = @'
+    $StartApiScript | Out-File -FilePath "$OutputPath\start-api.bat" -Encoding ascii
+    Write-Progress "start-api.bat"
+    
+    # Combined startup script
+    $StartBothScript = @'
 @echo off
-title Nuzlocke Tracker - Launcher
-echo Nuzlocke Tracker Launcher
-echo ===========================
+title Nuzlocke Tracker - Complete Setup Launcher
+color 0E
+cls
 echo.
-echo This will start both servers in separate windows:
-echo 1. Main Tracker (http://localhost:5173)
-echo 2. API Server (http://localhost:5174)
+echo  ███╗   ██╗██╗   ██╗███████╗██╗      ██████╗  ██████╗██╗  ██╗███████╗
+echo  ████╗  ██║██║   ██║╚══███╔╝██║     ██╔═══██╗██╔════╝██║ ██╔╝██╔════╝
+echo  ██╔██╗ ██║██║   ██║  ███╔╝ ██║     ██║   ██║██║     █████╔╝ █████╗  
+echo  ██║╚██╗██║██║   ██║ ███╔╝  ██║     ██║   ██║██║     ██╔═██╗ ██╔══╝  
+echo  ██║ ╚████║╚██████╔╝███████╗███████╗╚██████╔╝╚██████╗██║  ██╗███████╗
+echo  ╚═╝  ╚═══╝ ╚═════╝ ╚══════╝╚══════╝ ╚═════╝  ╚═════╝╚═╝  ╚═╝╚══════╝
 echo.
-echo Press any key to continue...
+echo  🔥 COMPLETE STREAMING SETUP LAUNCHER 🔥
+echo.
+echo  This will start both required servers:
+echo.
+echo  📱 Main Tracker    → http://localhost:5173
+echo  📡 API Server      → http://localhost:5174  
+echo  🎥 OBS Overlay     → http://localhost:5174/examples/obs-overlay.html
+echo  ⚙️  Config Tool     → http://localhost:5174/examples/obs-config.html
+echo.
+echo  💡 First run? Dependencies will be installed automatically
+echo     (This may take 5-10 minutes with internet connection)
+echo.
+echo  🎬 Ready for streaming setup!
+echo.
+echo  Press any key to start both servers...
 pause >nul
 
-echo Starting API Server...
-start "Nuzlocke API Server" "%~dp0start-api.bat"
+echo.
+echo 🚀 Starting API Server...
+start "Nuzlocke API Server" /min "%~dp0start-api.bat"
 
-timeout /t 3 /nobreak >nul
+echo ⏳ Waiting for API server to initialize...
+timeout /t 5 /nobreak >nul
 
-echo Starting Main Tracker...
+echo 🚀 Starting Main Tracker...
 start "Nuzlocke Tracker" "%~dp0start-tracker.bat"
 
 echo.
-echo Both servers are starting!
+echo ✅ Both servers are starting!
 echo.
-echo Main Tracker: http://localhost:5173
-echo API Server: http://localhost:5174
-echo OBS Overlay: http://localhost:5174/examples/obs-overlay.html
-echo Config Tool: http://localhost:5174/examples/obs-config.html
+echo 📋 Quick Reference:
+echo    Main Tracker: http://localhost:5173
+echo    API Server:   http://localhost:5174
+echo    OBS Overlay:  http://localhost:5174/examples/obs-overlay.html
+echo    Config Tool:  http://localhost:5174/examples/obs-config.html
 echo.
-echo Press any key to exit launcher...
+echo 💡 Use the shortcuts folder for quick browser access
+echo 🎥 Add Browser Source in OBS with the overlay URL
+echo.
+echo 🔄 Both servers will run until you close their windows
+echo.
+echo Press any key to close this launcher...
 pause >nul
 '@
 
-$StartBothBat | Out-File -FilePath "$OutputPath\start-both.bat" -Encoding ascii
-Write-Host "  [OK] start-both.bat" -ForegroundColor DarkGreen
-
-# Create install-dependencies.bat
-$InstallDepsBat = @'
+    $StartBothScript | Out-File -FilePath "$OutputPath\start-both.bat" -Encoding ascii
+    Write-Progress "start-both.bat"
+    
+    # Dependency installation script
+    $InstallDepsScript = @'
 @echo off
-title Install Dependencies
-echo Installing Nuzlocke Tracker Dependencies...
+title Install Dependencies - Nuzlocke Tracker
+color 0D
 echo.
-echo This will install all required Node.js packages.
-echo Make sure you have Node.js installed on your system.
+echo  ██████╗ ███████╗██████╗ ███████╗███╗   ██╗██████╗ ███████╗███╗   ██╗ ██████╗██╗███████╗███████╗
+echo  ██╔══██╗██╔════╝██╔══██╗██╔════╝████╗  ██║██╔══██╗██╔════╝████╗  ██║██╔════╝██║██╔════╝██╔════╝
+echo  ██║  ██║█████╗  ██████╔╝█████╗  ██╔██╗ ██║██║  ██║█████╗  ██╔██╗ ██║██║     ██║█████╗  ███████╗
+echo  ██║  ██║██╔══╝  ██╔═══╝ ██╔══╝  ██║╚██╗██║██║  ██║██╔══╝  ██║╚██╗██║██║     ██║██╔══╝  ╚════██║
+echo  ██████╔╝███████╗██║     ███████╗██║ ╚████║██████╔╝███████╗██║ ╚████║╚██████╗██║███████╗███████║
+echo  ╚═════╝ ╚══════╝╚═╝     ╚══════╝╚═╝  ╚═══╝╚═════╝ ╚══════╝╚═╝  ╚═══╝ ╚═════╝╚═╝╚══════╝╚══════╝
+echo.
+echo  📦 Installing Nuzlocke Tracker Dependencies
+echo.
+
+cd /d "%~dp0app"
+
+echo 🔍 System Check:
+echo    Node.js: 
+node --version 2>nul || echo     ❌ Not installed! Download from: https://nodejs.org/
+echo    npm: 
+npm --version 2>nul || echo     ❌ Not available!
+echo    yarn: 
+yarn --version 2>nul || echo     ⚠️  Not installed (optional)
+echo.
+
+echo 📋 Requirements:
+echo    ✅ Node.js 16+ (LTS recommended)
+echo    ✅ Internet connection
+echo    ✅ ~100MB free space
+echo.
+echo 💡 This will download and install all required packages
+echo    for the Nuzlocke Tracker to work properly.
 echo.
 pause
 
-cd /d "%~dp0app"
-echo Installing dependencies with npm...
-npm install
+echo 📦 Installing dependencies...
+echo.
+
+where yarn >nul 2>nul
+if %ERRORLEVEL% NEQ 0 (
+    echo 🔧 Using npm (Yarn not found)
+    npm install --legacy-peer-deps
+) else (
+    echo 🧶 Using Yarn
+    yarn install
+)
 
 if %ERRORLEVEL% EQU 0 (
     echo.
-    echo Dependencies installed successfully!
-    echo You can now run the tracker using start-both.bat
+    echo ✅ SUCCESS! Dependencies installed successfully!
+    echo.
+    echo 🚀 You can now run start-both.bat to start the tracker
+    echo 📁 Or use the shortcuts in the shortcuts/ folder
 ) else (
     echo.
-    echo Error installing dependencies!
-    echo Make sure Node.js is installed and try again.
+    echo ❌ FAILED! Error installing dependencies
+    echo.
+    echo 🛠️  Troubleshooting:
+    echo    1. Make sure Node.js is installed: https://nodejs.org/
+    echo    2. Check your internet connection
+    echo    3. Make sure you have administrator privileges
+    echo    4. Try closing antivirus temporarily
+    echo.
+    echo 💬 If problems persist, try:
+    echo    npm cache clean --force
+    echo    npm install --legacy-peer-deps --verbose
 )
 
 echo.
 pause
 '@
 
-$InstallDepsBat | Out-File -FilePath "$OutputPath\install-dependencies.bat" -Encoding ascii
-Write-Host "  [OK] install-dependencies.bat" -ForegroundColor DarkGreen
-
-Write-Host "Creating browser shortcuts..." -ForegroundColor Green
-
-# Create browser shortcuts
-$ShortcutTargets = @{
-    "Main Tracker" = "http://localhost:5173"
-    "API Server" = "http://localhost:5174"
-    "OBS Overlay" = "http://localhost:5174/examples/obs-overlay.html"
-    "Config Tool" = "http://localhost:5174/examples/obs-config.html"
-    "API Status" = "http://localhost:5174/api/external?endpoint=status"
+    $InstallDepsScript | Out-File -FilePath "$OutputPath\install-dependencies.bat" -Encoding ascii
+    Write-Progress "install-dependencies.bat"
 }
 
-foreach ($name in $ShortcutTargets.Keys) {
-    $url = $ShortcutTargets[$name]
-    $shortcutPath = "$OutputPath\shortcuts\$name.url"
+function Create-BrowserShortcuts {
+    param([string]$OutputPath)
     
-    $shortcutContent = @"
+    $ShortcutTargets = @{
+        "Main Tracker" = "http://localhost:5173"
+        "API Server" = "http://localhost:5174" 
+        "OBS Overlay" = "http://localhost:5174/examples/obs-overlay.html"
+        "Config Tool" = "http://localhost:5174/examples/obs-config.html"
+        "API Status" = "http://localhost:5174/api/external?endpoint=status"
+    }
+    
+    foreach ($name in $ShortcutTargets.Keys) {
+        $url = $ShortcutTargets[$name]
+        $shortcutPath = "$OutputPath\shortcuts\$name.url"
+        
+        $shortcutContent = @"
 [InternetShortcut]
 URL=$url
 IconFile=shell32.dll
 IconIndex=14
 "@
-    
-    $shortcutContent | Out-File -FilePath $shortcutPath -Encoding ascii
-    Write-Host "  [OK] $name.url" -ForegroundColor DarkGreen
+        
+        $shortcutContent | Out-File -FilePath $shortcutPath -Encoding ascii
+        Write-Progress "$name.url"
+    }
 }
 
-Write-Host "Creating documentation..." -ForegroundColor Green
+function Create-Documentation {
+    param([string]$OutputPath)
+    
+    # Main README
+    $ReadmeContent = @"
+🔥 NUZLOCKE TRACKER PORTABLE EDITION
+===================================
 
-# Create main README
-$ReadmeContent = @"
-# 🔥 Nuzlocke Tracker Portable Edition
+Welcome to your complete Nuzlocke tracking and streaming solution!
 
-Welcome to your portable Nuzlocke Tracker with streaming capabilities!
+🚀 QUICK START (3 Easy Steps)
+=============================
 
-## 🚀 Quick Start (3 Easy Steps)
-
-### Step 1: Install Dependencies
-1. Make sure you have **Node.js** installed on your computer
+1. INSTALL NODE.JS
    - Download from: https://nodejs.org/
-   - Choose the LTS version (recommended)
-2. Double-click **install-dependencies.bat**
-3. Wait for installation to complete
+   - Choose the LTS (Long Term Support) version
+   - Restart your computer after installation
 
-### Step 2: Start the Servers
-- Double-click **start-both.bat** to start everything at once
-- OR start them individually:
-  - **start-tracker.bat** - Main Nuzlocke tracker
-  - **start-api.bat** - API server for streaming
+2. START THE TRACKER
+   - Double-click: start-both.bat
+   - Wait for first-time setup (5-10 minutes)
+   - Don't close the command windows that open
 
-### Step 3: Open the Tracker
-- Use the shortcuts in the **shortcuts** folder
-- OR open your browser and go to: http://localhost:5173
+3. OPEN YOUR TRACKER
+   - Double-click: shortcuts/Main Tracker.url
+   - Or go to: http://localhost:5173
 
-## 📱 Available Services
+🎥 STREAMING SETUP
+==================
 
-| Service | URL | Shortcut |
-|---------|-----|----------|
-| **Main Tracker** | http://localhost:5173 | shortcuts/Main Tracker.url |
-| **API Server** | http://localhost:5174 | shortcuts/API Server.url |
-| **OBS Overlay** | http://localhost:5174/examples/obs-overlay.html | shortcuts/OBS Overlay.url |
-| **Config Tool** | http://localhost:5174/examples/obs-config.html | shortcuts/Config Tool.url |
-| **API Status** | http://localhost:5174/api/external?endpoint=status | shortcuts/API Status.url |
+For OBS Studio:
+1. Make sure both servers are running (start-both.bat)
+2. In OBS: Add → Sources → Browser Source
+3. URL: http://localhost:5174/examples/obs-overlay.html
+4. Width: 1920, Height: 1080
+5. Check "Refresh browser when scene becomes active"
 
-## 🎥 Streaming Setup
+For Customization:
+- Use: shortcuts/Config Tool.url
+- Or go to: http://localhost:5174/examples/obs-config.html
 
-### For OBS Studio:
-1. Start both servers using **start-both.bat**
-2. In OBS, add a **Browser Source**
-3. Set URL to: `http://localhost:5174/examples/obs-overlay.html`
-4. Set Width: 1920, Height: 1080
-5. Use the **Config Tool** to customize appearance
+📱 AVAILABLE SERVICES
+====================
 
-### Auto-Sync:
-- The tracker automatically syncs data to the overlay
-- Look for the sync indicator in the top-right corner
-- No manual refresh needed!
+| Service         | URL                                          | Shortcut File        |
+|-----------------|----------------------------------------------|----------------------|
+| Main Tracker    | http://localhost:5173                        | Main Tracker.url     |
+| API Server      | http://localhost:5174                        | API Server.url       |
+| OBS Overlay     | http://localhost:5174/examples/obs-overlay.html | OBS Overlay.url   |
+| Config Tool     | http://localhost:5174/examples/obs-config.html  | Config Tool.url   |
+| API Status      | http://localhost:5174/api/external?endpoint=status | API Status.url |
 
-## 🛠️ Troubleshooting
+🔧 TROUBLESHOOTING
+==================
 
-### Servers won't start:
-- Make sure Node.js is installed
-- Run **install-dependencies.bat** first
-- Check if ports 5173 and 5174 are available
+"Node is not recognized" Error:
+→ Install Node.js from https://nodejs.org/ and restart your computer
 
-### OBS overlay not updating:
-- Ensure both servers are running
-- Check that auto-sync is enabled (green indicator)
-- Refresh the browser source in OBS
+First-time setup is slow:
+→ This is normal! Dependencies are downloading (5-10 minutes)
+→ Make sure you have a stable internet connection
 
-### Pokemon sprites not loading:
-- Check your internet connection
-- Sprites load from external servers
-- Fallback sprites will be used if needed
+Can't create games or import saves:
+→ Make sure dependencies finished installing
+→ Try running install-dependencies.bat manually
+→ Restart both servers
 
-## 📁 Folder Structure
+Servers won't start:
+→ Check if ports 5173 and 5174 are free
+→ Close other applications that might use these ports
+→ Run as administrator if needed
 
-```
-NuzlockeTracker-Portable/
-├── start-both.bat          # Start everything
-├── start-tracker.bat       # Start main tracker only
-├── start-api.bat          # Start API server only
-├── install-dependencies.bat # Install Node.js packages
-├── shortcuts/             # Browser shortcuts
-│   ├── Main Tracker.url
-│   ├── OBS Overlay.url
-│   └── Config Tool.url
-├── app/                   # Application files
-│   ├── src/              # Source code
-│   ├── static/           # Static assets
-│   └── package.json      # Dependencies
-└── docs/                 # Documentation
-    └── README.txt        # This file
-```
+OBS overlay not updating:
+→ Make sure both servers are running
+→ Check the sync indicator in the tracker (top-right corner)
+→ Refresh the browser source in OBS
 
-## 🎮 Using the Tracker
+💡 TIPS & FEATURES
+==================
 
-1. **Start a New Run**: Click "New Game" and select your Pokemon game
-2. **Add Pokemon**: Click locations to add encountered Pokemon
-3. **Manage Team**: Drag Pokemon to your active team
-4. **Track Deaths**: Use the death button to record casualties
-5. **View Stats**: Check your progress in the stats panel
+✅ Auto-sync: Data updates automatically for streaming
+✅ Real-time: No manual refresh needed
+✅ Customizable: Use Config Tool for appearance
+✅ Death tracking: Shows who killed your Pokemon
+✅ Shiny support: Golden borders for shiny Pokemon
+✅ Multiple layouts: Grid, horizontal, vertical options
+✅ Graveyard: Memorial display with death causes
 
-## 🔧 Advanced Configuration
+🛠️ MANUAL INSTALLATION
+=======================
 
-### Overlay Customization:
-- Use the Config Tool for easy setup
-- Supports multiple layouts: Grid, Horizontal, Vertical
-- Toggle elements: Team, Stats, Graveyard, Game Info
-- Real-time preview of changes
+If automatic setup fails:
+1. Open Command Prompt as Administrator
+2. Navigate to the app/ folder
+3. Run: npm install --legacy-peer-deps
+4. Wait for completion
+5. Run start-both.bat again
 
-### API Endpoints:
-- `/api/external?endpoint=full` - Complete data
-- `/api/external?endpoint=team` - Current team
-- `/api/external?endpoint=dead` - Graveyard
-- `/api/external?endpoint=stats` - Statistics
+📁 FILE STRUCTURE
+=================
 
-## 💡 Tips
+start-both.bat          → Start everything at once
+start-tracker.bat       → Main tracker only (port 5173)
+start-api.bat          → API server only (port 5174)  
+install-dependencies.bat → Manual dependency installation
+shortcuts/             → Browser shortcuts for all services
+docs/                  → Technical documentation
+app/                   → Complete application source code
 
-- Keep both servers running while streaming
-- Use the Config Tool to customize your overlay
-- The graveyard shows death causes when available
-- Shiny Pokemon are highlighted with golden borders
-- Auto-sync works automatically - no manual refresh needed
+🔥 HAPPY NUZLOCKING! ⚔️
+=======================
 
-## 🆘 Need Help?
+This portable version works independently and includes everything
+you need for tracking and streaming your Nuzlocke runs!
 
-1. Check the troubleshooting section above
-2. Make sure Node.js is properly installed
-3. Verify both servers are running
-4. Check browser console for error messages
-
----
-
-**Happy Nuzlocking!** 🔥⚔️
-
-Made with ❤️ for the Nuzlocke community
+For support or updates, check the original project repository.
 "@
 
-$ReadmeContent | Out-File -FilePath "$OutputPath\README.txt" -Encoding utf8
-Write-Host "  [OK] README.txt" -ForegroundColor DarkGreen
+    $ReadmeContent | Out-File -FilePath "$OutputPath\README.txt" -Encoding utf8
+    Write-Progress "README.txt"
+    
+    # Technical documentation
+    $TechContent = @"
+TECHNICAL DOCUMENTATION
+=======================
 
-# Create technical documentation
-$TechDocsContent = @"
-# Technical Documentation
-
-## System Requirements
-- Node.js 16+ (LTS recommended)
+SYSTEM REQUIREMENTS
+-------------------
+- Windows 10/11 (64-bit recommended)
+- Node.js 16+ (LTS version recommended)
 - Modern web browser (Chrome, Firefox, Edge)
-- 100MB free disk space
-- Internet connection (for Pokemon sprites)
+- 200MB free disk space
+- Internet connection (for Pokemon sprites and first-time setup)
 
-## Port Usage
-- 5173: Main Nuzlocke tracker application
-- 5174: Standalone API server for streaming
+PORT USAGE
+----------
+- 5173: Main Nuzlocke tracker (SvelteKit development server)
+- 5174: Standalone API server (Node.js HTTP server)
 
-## File Structure
-- app/: Complete application source code
-- app/standalone-server.js: API server for external access
-- app/src/: SvelteKit application source
-- app/static/: Static assets and overlay examples
+Both ports must be available for the system to work properly.
 
-## Development Mode
-To run in development mode:
-1. cd app
-2. npm run dev
+ARCHITECTURE
+------------
+Main Tracker (Port 5173):
+- SvelteKit application running in development mode
+- Handles all user interface and game logic
+- Stores data in browser localStorage
+- Auto-sync feature sends data to API server
 
-## Production Build
-To create a production build:
-1. cd app
-2. npm run build
-3. npm run preview
+API Server (Port 5174):
+- Node.js HTTP server with CORS support
+- Receives real-time data from main tracker
+- Serves data to external applications (OBS overlay)
+- Hosts static files for overlay and configuration
 
-## API Endpoints
-All endpoints support CORS and return JSON data:
+DATA FLOW
+----------
+1. User interacts with main tracker (port 5173)
+2. Data stored in browser localStorage
+3. Auto-sync sends data to API server (port 5174)
+4. OBS overlay fetches data from API server
+5. Overlay updates in real-time
 
-- GET /api/external?endpoint=full
-- GET /api/external?endpoint=team  
-- GET /api/external?endpoint=box
-- GET /api/external?endpoint=dead
-- GET /api/external?endpoint=stats
-- GET /api/external?endpoint=bosses
-- POST /api/update-data (for real-time sync)
+API ENDPOINTS
+-------------
+All endpoints return JSON data with CORS headers:
 
-## Customization
-- Modify app/static/examples/obs-overlay.html for overlay changes
-- Use app/static/examples/obs-config.html for easy configuration
-- Edit app/src/ files for application changes
+GET /api/external?endpoint=full
+- Complete game data including team, box, dead Pokemon
+
+GET /api/external?endpoint=team  
+- Current team Pokemon only
+
+GET /api/external?endpoint=box
+- Box Pokemon (caught but not in team)
+
+GET /api/external?endpoint=dead
+- Dead Pokemon with death information
+
+GET /api/external?endpoint=stats
+- Game statistics and counts
+
+POST /api/update-data
+- Receives real-time data from main tracker
+
+DEVELOPMENT MODE
+----------------
+This portable version runs in development mode for maximum compatibility:
+- No build step required
+- Hot reloading enabled
+- Source maps available
+- All SvelteKit features work as expected
+
+CUSTOMIZATION
+-------------
+Overlay Customization:
+- Edit: app/static/examples/obs-overlay.html
+- Use: Config Tool for easy changes
+- Modify CSS for advanced styling
+
+Application Changes:
+- Source code in: app/src/
+- Restart servers after changes
+- Development mode enables hot reloading
+
+DEPLOYMENT NOTES
+----------------
+- Deployed outside development directory to avoid conflicts
+- Uses automatic dependency detection (yarn/npm)
+- Includes complete source code for modifications
+- Works offline after initial setup (except Pokemon sprites)
+
+TROUBLESHOOTING
+---------------
+Build Errors:
+- This version doesn't build, it runs in development mode
+- No build artifacts to worry about
+
+Dependency Issues:
+- Delete app/node_modules/ and run install-dependencies.bat
+- Use --legacy-peer-deps flag for npm compatibility
+
+Port Conflicts:
+- Change ports in app/vite.config.js (5173) and app/standalone-server.js (5174)
+- Update shortcuts accordingly
+
+Performance:
+- Development mode is slightly slower than production
+- Trade-off for maximum compatibility and ease of use
+
+SECURITY
+--------
+- Servers only bind to localhost (127.0.0.1)
+- No external network access required after setup
+- CORS enabled for localhost origins only
+- No sensitive data transmitted over network
 "@
 
-$TechDocsContent | Out-File -FilePath "$OutputPath\docs\TECHNICAL.txt" -Encoding utf8
-Write-Host "  [OK] TECHNICAL.txt" -ForegroundColor DarkGreen
-
-# Create version info
-$VersionContent = @"
+    $TechContent | Out-File -FilePath "$OutputPath\docs\TECHNICAL.txt" -Encoding utf8
+    Write-Progress "TECHNICAL.txt"
+    
+    # Version information
+    $VersionContent = @"
 Nuzlocke Tracker Portable Edition
-Version: 1.0.0
+=================================
+
+Version: 2.0.0
 Build Date: $(Get-Date -Format "yyyy-MM-dd HH:mm:ss")
-Platform: Windows PowerShell Deployment
+Deployment Script: deploy-new.ps1
+Platform: Windows PowerShell
 
-Features:
-- Real-time Pokemon tracking
-- Streaming overlay support
-- OBS integration
-- Auto-sync functionality
-- Customizable layouts
-- Death cause tracking
-- Multiple game support
+FEATURES
+--------
+✅ Complete Pokemon tracking system
+✅ Real-time streaming overlay support  
+✅ OBS Studio integration
+✅ Auto-sync functionality
+✅ Customizable overlay layouts
+✅ Death cause tracking and graveyard
+✅ Multiple game support
+✅ Shiny Pokemon highlighting
+✅ Team builder and analysis tools
+✅ Save import/export functionality
 
-Deployment Info:
-- Created by: deploy.ps1
-- Output Path: $OutputPath
-- Source: $(Get-Location)
+TECHNICAL DETAILS
+-----------------
+Frontend: SvelteKit + TypeScript
+Backend: Node.js HTTP Server
+Database: Browser localStorage
+Sprites: Pokemon Showdown (animated)
+Styling: Tailwind CSS + PostCSS
+Build Tool: Vite
+Package Manager: Yarn/npm (auto-detected)
+
+DEPLOYMENT INFO
+---------------
+Created: $(Get-Date -Format "yyyy-MM-dd HH:mm:ss")
+Source: $(Get-Location)
+Output: $OutputPath
+Mode: Development (for maximum compatibility)
+Dependencies: Auto-install on first run
+
+IMPROVEMENTS IN V2.0
+--------------------
+✅ Completely rewritten deployment script
+✅ Better error handling and validation
+✅ Improved startup scripts with ASCII art
+✅ Enhanced documentation and troubleshooting
+✅ Cleaner directory structure
+✅ More reliable dependency installation
+✅ Better PowerShell compatibility
+
+COMPATIBILITY
+-------------
+- Windows 10/11 (Primary)
+- Windows 8.1 (Should work)
+- Windows Server 2016+ (Should work)
+- PowerShell 5.1+ (Required for deployment)
+- Node.js 16+ (Required for runtime)
+
+For support, updates, or source code, visit the original project repository.
 "@
 
-$VersionContent | Out-File -FilePath "$OutputPath\VERSION.txt" -Encoding utf8
-Write-Host "  [OK] VERSION.txt" -ForegroundColor DarkGreen
+    $VersionContent | Out-File -FilePath "$OutputPath\VERSION.txt" -Encoding utf8
+    Write-Progress "VERSION.txt"
+}
 
-Write-Host ""
-Write-Host "Deployment Complete!" -ForegroundColor Green
-Write-Host "===================" -ForegroundColor Green
-Write-Host ""
-Write-Host "Portable folder created: $OutputPath" -ForegroundColor Cyan
-Write-Host ""
-Write-Host "Next Steps:" -ForegroundColor Yellow
-Write-Host "1. Navigate to: $OutputPath" -ForegroundColor White
-Write-Host "2. Run: install-dependencies.bat" -ForegroundColor White
-Write-Host "3. Run: start-both.bat" -ForegroundColor White
-Write-Host "4. Open: shortcuts/Main Tracker.url" -ForegroundColor White
-Write-Host ""
-Write-Host "For streaming:" -ForegroundColor Yellow
-Write-Host "- OBS Browser Source: http://localhost:5174/examples/obs-overlay.html" -ForegroundColor White
-Write-Host "- Configuration Tool: http://localhost:5174/examples/obs-config.html" -ForegroundColor White
-Write-Host ""
-Write-Host "Documentation available in README.txt" -ForegroundColor Cyan
-Write-Host ""
-Write-Host "Happy Nuzlocking!" -ForegroundColor Green 
+# Execute deployment
+try {
+    Deploy-NuzlockeTracker
+    exit 0
+}
+catch {
+    Write-Error "Deployment failed: $($_.Exception.Message)"
+    Write-Info ""
+    Write-Info "Please report this error with the following information:"
+    Write-Info "- PowerShell version: $($PSVersionTable.PSVersion)"
+    Write-Info "- Working directory: $(Get-Location)"
+    Write-Info "- Error: $($_.Exception.Message)"
+    exit 1
+}

@@ -172,9 +172,12 @@ function extractBoxData(data) {
     Unavailable: [4, 5, 7] // Missed, Dead, Trash
   }
   
+  const currentTeam = data.__team || []
+  
   return Object.entries(data)
     .filter(([, pokemon]) => pokemon.pokemon)
     .filter(([, { status }]) => NuzlockeGroups.Available.includes(status))
+    .filter(([locationId]) => !currentTeam.includes(locationId)) // Exclude Pokemon currently in team
     .map(([locationId, pokemon]) => ({
       locationId,
       pokemon: pokemon.pokemon,
